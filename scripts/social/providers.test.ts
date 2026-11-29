@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { TID } from "@atproto/common";
+import sharp from "sharp";
 
 import {
   createBlueskyRecordKey,
@@ -15,6 +16,7 @@ import {
   extractBlueskyLinks,
   extractMastodonLinks,
   parseBlueskyFeed,
+  prepareLinkedInImage,
   prepareMastodonImage,
   type BlueskyFeedPost,
   type MastodonStatus,
@@ -99,6 +101,82 @@ describe("social provider helpers", () => {
       visibility: "PUBLIC",
       lifecycleState: "PUBLISHED",
     });
+    expect(JSON.parse(String(postRequest?.init?.body))).not.toHaveProperty("content");
+  });
+
+  it("initializes and uploads a native LinkedIn image and returns its URN", async () => {
+    const bytes = Buffer.from([137, 80, 78, 71, 1, 2, 3]);
+    const requests: Array<{ url: string; init: RequestInit }> = [];
+    const fetch = vi.fn<typeof globalThis.fetch>(async (input, init = {}) => {
+      const url = input instanceof Request ? input.url : String(input);
+      requests.push({ url, init });
+      if (url.endsWith("/v2/userinfo")) return Response.json({ sub: "member-123" });
+      if (url === "https://api.linkedin.com/rest/images?action=initializeUpload") {
+        return Response.json({
+          value: { image: "urn:li:image:abc123", uploadUrl: "https://uploads.linkedin.com/image" },
+        });
+      }
+      if (url === "https://uploads.linkedin.com/image") return new Response(null, { status: 201 });
+      throw new Error(`Unexpected request: ${url}`);
+    });
+    const writer = await createLinkedInWriter(linkedinConfig, { fetch, accessToken: "mock-token" });
+
+    expect(await writer.uploadImage(bytes)).toEqual({ urn: "urn:li:image:abc123" });
+    expect(requests.map(({ url }) => url)).toEqual([
+      "https://api.linkedin.com/v2/userinfo",
+      "https://api.linkedin.com/rest/images?action=initializeUpload",
+      "https://uploads.linkedin.com/image",
+    ]);
+    expect(requests[1]!.init.method).toBe("POST");
+    const headers = new Headers(requests[1]!.init.headers);
+    expect(headers.get("Authorization")).toBe("Bearer mock-token");
+    expect(headers.get("Linkedin-Version")).toBe("202610");
+    expect(headers.get("X-Restli-Protocol-Version")).toBe("2.0.0");
+    expect(JSON.parse(String(requests[1]!.init.body))).toEqual({
+      initializeUploadRequest: { owner: "urn:li:person:member-123" },
+    });
+    expect(requests[2]!.init.method).toBe("PUT");
+    const uploadHeaders = new Headers(requests[2]!.init.headers);
+    expect(uploadHeaders.get("Authorization")).toBe("Bearer mock-token");
+    expect(uploadHeaders.get("Content-Type")).toBe("application/octet-stream");
+    expect(Buffer.from(await new Response(requests[2]!.init.body).arrayBuffer())).toEqual(bytes);
+  });
+
+  it("rejects LinkedIn image upload URLs outside LinkedIn", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(async (input) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      if (url.pathname === "/v2/userinfo") return Response.json({ sub: "member-123" });
+      return Response.json({
+        value: { image: "urn:li:image:abc123", uploadUrl: "https://attacker.example/upload" },
+      });
+    });
+    const writer = await createLinkedInWriter(linkedinConfig, { fetch, accessToken: "mock-token" });
+
+    await expect(writer.uploadImage(Buffer.from("image"))).rejects.toThrow(/invalid upload URL/);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    { label: "with alt text", image: { urn: "urn:li:image:abc123", alt: "A sample image" }, media: { id: "urn:li:image:abc123", altText: "A sample image" } },
+    { label: "without alt text", image: { urn: "urn:li:image:abc123" }, media: { id: "urn:li:image:abc123" } },
+  ])("attaches a LinkedIn image $label to the Posts API payload", async ({ image, media }) => {
+    const requests: RequestInit[] = [];
+    const fetch = vi.fn<typeof globalThis.fetch>(async (input, init = {}) => {
+      if (String(input).endsWith("/v2/userinfo")) return Response.json({ sub: "member-123" });
+      expect(String(input)).toBe("https://api.linkedin.com/rest/posts");
+      requests.push(init);
+      return new Response(null, { status: 201, headers: { "x-restli-id": "urn:li:share:123456" } });
+    });
+    const writer = await createLinkedInWriter(linkedinConfig, { fetch, accessToken: "mock-token" });
+
+    expect(await writer.createPost("Blogged: A useful post", image)).toEqual({ urn: "urn:li:share:123456" });
+    expect(requests).toHaveLength(1);
+    expect(JSON.parse(String(requests[0]!.body))).toMatchObject({
+      author: "urn:li:person:member-123",
+      commentary: "Blogged: A useful post",
+      content: { media },
+    });
+    expect(JSON.parse(String(requests[0]!.body)).content.media).toEqual(media);
   });
 
   it("refuses a LinkedIn token for a different configured member", async () => {
@@ -252,6 +330,36 @@ describe("social provider helpers", () => {
         imageSizeLimit: 10_000,
         imageMatrixLimit: 10_000,
       })).rejects.toThrow(/outside the deployed dist directory/);
+    } finally {
+      await rm(parent, { recursive: true, force: true });
+    }
+  });
+
+  it("refuses LinkedIn image paths that resolve outside dist", async () => {
+    const parent = await mkdtemp(join(tmpdir(), "linkedin-image-path-"));
+    try {
+      const dist = join(parent, "dist");
+      await mkdir(dist);
+      await writeFile(join(parent, "outside.png"), "outside image");
+      await expect(prepareLinkedInImage(dist, "/../outside.png"))
+        .rejects.toThrow(/outside the deployed dist directory/);
+    } finally {
+      await rm(parent, { recursive: true, force: true });
+    }
+  });
+
+  it("converts LinkedIn SVG images to supported JPEG files", async () => {
+    const parent = await mkdtemp(join(tmpdir(), "linkedin-image-format-"));
+    try {
+      const dist = join(parent, "dist");
+      const images = join(dist, "images");
+      await mkdir(images, { recursive: true });
+      await writeFile(join(images, "logo.svg"), '<svg xmlns="http://www.w3.org/2000/svg" width="2" height="1"><rect width="2" height="1" fill="blue"/></svg>');
+
+      const output = await prepareLinkedInImage(dist, "/images/logo.svg");
+      const metadata = await sharp(output).metadata();
+      expect(metadata.format).toBe("jpeg");
+      expect([metadata.width, metadata.height]).toEqual([2, 1]);
     } finally {
       await rm(parent, { recursive: true, force: true });
     }

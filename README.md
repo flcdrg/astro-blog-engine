@@ -98,9 +98,11 @@ derived from tags (`.NET` becomes `#dotnet`). Descriptions are shortened first,
 then optional hashtags/title if necessary; the URL is preserved. Mastodon uploads
 the resolved frontmatter image if present, using `imageAlt` as its description.
 Missing alt text or failed media preparation defers that network instead of silently
-posting without the requested image. LinkedIn publishes a text-only post, limited to
-3,000 characters. A new post needs a non-empty description to prepare an announcement
-or PR preview.
+posting without the requested image. LinkedIn uploads and attaches the resolved
+frontmatter image when present, including `imageAlt` when supplied; alt text is
+optional for LinkedIn. Posts without an image remain text-only. LinkedIn posts are
+limited to 3,000 characters. A new post needs a non-empty description to prepare an
+announcement or PR preview.
 
 Configure production environment secrets:
 
@@ -122,13 +124,13 @@ never put it in repository files or expose it to pull-request builds. The publis
 does not perform OAuth authorisation or token refresh. LinkedIn access
 tokens normally expire after about 60 days, so replace the secret manually when it
 expires. Programmatic refresh tokens are available only to approved Marketing
-Developer Platform partners. The publisher uses LinkedIn's versioned Posts API and
-does not read member post history; the reviewed publishing baseline prevents
-publishing older blog posts. If an API submission has an uncertain outcome, check
-the LinkedIn profile and record the confirmed URL in the post's `linkedinUrl`
-frontmatter or the social mapping file. The next publishing run will mark that
-operation complete rather than submit a duplicate. LinkedIn posts are not shown in
-the site's discussion UI.
+Developer Platform partners. The publisher uses LinkedIn's versioned Images and
+Posts APIs and does not read member post history; the reviewed publishing baseline
+prevents publishing older blog posts. If an API submission has an uncertain
+outcome, check the LinkedIn profile and record the confirmed URL in the post's
+`linkedinUrl` frontmatter or the social mapping file. The next publishing run will
+mark that operation complete rather than submit a duplicate. LinkedIn posts are
+not shown in the site's discussion UI.
 
 Prefer a dedicated GitHub App. It writes publishing state to a branch and opens
 mapping PRs. To create and configure it:

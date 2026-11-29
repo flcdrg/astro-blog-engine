@@ -1,15 +1,20 @@
 import { DateTime } from "luxon";
+import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { TID } from "@atproto/common";
 
 import { JournalPersistenceError, publishPosts, SocialPublishError } from "./publish";
 import {
   ProviderHttpError,
+  createLinkedInWriter,
   type BlueskyWriter,
   type LinkedInWriter,
   type MastodonStatus,
   type MastodonWriter,
 } from "./providers";
+import { manifestPostSchema } from "../../src/scripts/social/schema";
 import type { ManifestPost, Mappings, PublishingState, SocialConfig } from "../../src/scripts/social/schema";
 
 const origin = "https://david.gardiner.net.au";
@@ -134,6 +139,78 @@ const testOptions = {
   verifyPostIsLive: async () => {},
 };
 
+const linkedinImageUrn = "urn:li:image:C4D10AQExample";
+const linkedinUploadUrl = "https://uploads.linkedin.com/native-image";
+const linkedinImageBytes = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0yQAAAAASUVORK5CYII=",
+  "base64",
+);
+
+async function withLinkedInImage(
+  image: ManifestPost["image"],
+  run: (context: {
+    harness: ReturnType<typeof input>;
+    requests: Array<{ url: string; init: RequestInit }>;
+    snapshots: PublishingState[];
+    submissionSnapshots: PublishingState[];
+    options: typeof testOptions & {
+      createLinkedInWriter: (config: SocialConfig) => Promise<LinkedInWriter>;
+      prepareLinkedInImage: (distDir: string, imagePath: string) => Promise<Buffer>;
+    };
+  }) => Promise<void>,
+  failure?: "initialize" | "upload" | "post" | "post-rejected",
+  initialState?: PublishingState,
+) {
+  const dist = await mkdtemp(join(tmpdir(), "linkedin-image-test-"));
+  try {
+    await mkdir(join(dist, "images"));
+    await writeFile(join(dist, "images", "photo.png"), linkedinImageBytes);
+    const config: SocialConfig = {
+      ...baseConfig, bluesky: undefined, mastodon: undefined,
+      linkedin: { personUrn: "urn:li:person:member-123" },
+    };
+    const snapshots: PublishingState[] = [];
+    const submissionSnapshots: PublishingState[] = [];
+    const harness = input([post(image)], {
+      config,
+      ...(initialState ? { state: initialState } : {}),
+      persist: async (_mappings, savedState) => { snapshots.push(structuredClone(savedState)); },
+    });
+    harness.value.distDir = dist;
+    const requests: Array<{ url: string; init: RequestInit }> = [];
+    const fetch = vi.fn<typeof globalThis.fetch>(async (input, init = {}) => {
+      const url = input instanceof Request ? input.url : String(input);
+      requests.push({ url, init });
+      if (url === "https://api.linkedin.com/v2/userinfo") return Response.json({ sub: "member-123" });
+      if (url === "https://api.linkedin.com/rest/images?action=initializeUpload") {
+        if (failure === "initialize") return new Response("initialization failed", { status: 500 });
+        return Response.json({ value: { image: linkedinImageUrn, uploadUrl: linkedinUploadUrl } });
+      }
+      if (url === linkedinUploadUrl) {
+        if (failure === "upload") throw new Error("upload connection lost");
+        return new Response(null, { status: 201 });
+      }
+      if (url === "https://api.linkedin.com/rest/posts") {
+        const saved = snapshots.at(-1);
+        if (saved) submissionSnapshots.push(structuredClone(saved));
+        if (failure === "post") throw new Error("post response lost");
+        if (failure === "post-rejected") return new Response("post rejected", { status: 400 });
+        return new Response(null, { status: 201, headers: { "x-restli-id": "urn:li:share:123456" } });
+      }
+      throw new Error(`Unexpected LinkedIn request: ${url}`);
+    });
+    const options = {
+      ...testOptions,
+      prepareLinkedInImage: vi.fn(async (_distDir: string, _imagePath: string) => linkedinImageBytes),
+      createLinkedInWriter: (writerConfig: SocialConfig) =>
+        createLinkedInWriter(writerConfig, { fetch, accessToken: "mock-token" }),
+    };
+    await run({ harness, requests, snapshots, submissionSnapshots, options });
+  } finally {
+    await rm(dist, { recursive: true, force: true });
+  }
+}
+
 describe("publishPosts", () => {
   it("persists existing exact-link announcements without creating new posts on either provider", async () => {
     const target = post();
@@ -181,6 +258,7 @@ describe("publishPosts", () => {
     };
     const harness = input([target], { config: linkedinConfig });
     const writer: LinkedInWriter = {
+      uploadImage: vi.fn(async () => ({ urn: linkedinImageUrn })),
       createPost: vi.fn(async () => ({ urn: "urn:li:share:123456" })),
     };
     const result = await publishPosts(harness.value, {
@@ -199,7 +277,143 @@ describe("publishPosts", () => {
       uri: "urn:li:share:123456",
       url: "https://www.linkedin.com/feed/update/urn:li:share:123456/",
     });
+    expect(writer.uploadImage).not.toHaveBeenCalled();
+    expect(writer.createPost).toHaveBeenCalledWith(expect.any(String), undefined);
     expect(harness.persist).toHaveBeenCalledTimes(2);
+  });
+
+  it("uploads a native LinkedIn image with alt text and journals its URN before and after submission", async () => {
+    await withLinkedInImage({ path: "/images/photo.png", alt: "A sample image" }, async ({
+      harness, requests, snapshots, submissionSnapshots, options,
+    }) => {
+      const result = await publishPosts(harness.value, options);
+      expect(options.prepareLinkedInImage).toHaveBeenCalledWith(harness.value.distDir, "/images/photo.png");
+      expect(requests.map(({ url }) => url)).toEqual([
+        "https://api.linkedin.com/v2/userinfo",
+        "https://api.linkedin.com/rest/images?action=initializeUpload",
+        linkedinUploadUrl,
+        "https://api.linkedin.com/rest/posts",
+      ]);
+      const initialize = requests[1]!.init;
+      expect(initialize.method).toBe("POST");
+      expect(new Headers(initialize.headers).get("Authorization")).toBe("Bearer mock-token");
+      expect(JSON.parse(String(initialize.body))).toEqual({
+        initializeUploadRequest: { owner: "urn:li:person:member-123" },
+      });
+      expect(requests[2]!.init.method).toBe("PUT");
+      expect(Buffer.from(await new Response(requests[2]!.init.body).arrayBuffer())).toEqual(linkedinImageBytes);
+      const payload = JSON.parse(String(requests[3]!.init.body));
+      expect(payload).toMatchObject({
+        author: "urn:li:person:member-123",
+        commentary: `Blogged: A useful post\n\nA useful description.\n\n${origin}/2026/10/test-post\n\n#dotnet #testing`,
+        content: { media: { id: linkedinImageUrn, altText: "A sample image" } },
+      });
+      const persistedBeforeSubmission = snapshots.find((saved) =>
+        saved.operations[post().id]?.linkedin?.mediaId === linkedinImageUrn &&
+        !saved.operations[post().id]?.linkedin?.submittedAt);
+      expect(persistedBeforeSubmission?.operations[post().id]?.linkedin?.status).toBe("pending");
+      expect(submissionSnapshots[0]?.operations[post().id]?.linkedin).toMatchObject({
+        status: "pending", mediaId: linkedinImageUrn, submittedAt: now.toUTC().toISO(),
+      });
+      expect(harness.value.state.operations[post().id]?.linkedin).toMatchObject({
+        status: "complete", mediaId: linkedinImageUrn, uri: "urn:li:share:123456",
+      });
+      expect(snapshots.at(-1)?.operations[post().id]?.linkedin).toMatchObject({
+        status: "complete", mediaId: linkedinImageUrn,
+      });
+      expect(result.published).toEqual([{
+        postId: post().id, provider: "linkedin",
+        url: "https://www.linkedin.com/feed/update/urn:li:share:123456/",
+      }]);
+    });
+  });
+
+  it("omits altText when a LinkedIn image has no alt text", async () => {
+    const image = { path: "/images/photo.png" };
+    await withLinkedInImage(image, async ({ harness, requests, options }) => {
+      await publishPosts(harness.value, options);
+      const request = requests.find(({ url }) => url === "https://api.linkedin.com/rest/posts");
+      expect(JSON.parse(String(request?.init.body)).content).toEqual({ media: { id: linkedinImageUrn } });
+    });
+  });
+
+  it("accepts a manifest image without alt text", () => {
+    const target = post({ path: "/images/photo.png" });
+    expect(manifestPostSchema.parse(target).image).toEqual({ path: "/images/photo.png" });
+  });
+
+  it.each(["initialize", "upload"] as const)(
+    "does not mark a LinkedIn post submitted or uncertain when image %s fails",
+    async (failure) => {
+      await withLinkedInImage({ path: "/images/photo.png", alt: "A sample image" }, async ({
+        harness, requests, snapshots, options,
+      }) => {
+        await expect(publishPosts(harness.value, options)).rejects.toBeInstanceOf(SocialPublishError);
+        expect(requests.some(({ url }) => url === "https://api.linkedin.com/rest/images?action=initializeUpload")).toBe(true);
+        expect(requests.some(({ url }) => url === linkedinUploadUrl)).toBe(failure === "upload");
+        expect(requests.some(({ url }) => url === "https://api.linkedin.com/rest/posts")).toBe(false);
+        const operation = harness.value.state.operations[post().id]?.linkedin;
+        expect(operation?.submittedAt).toBeUndefined();
+        expect(operation?.status).toBe("pending");
+        expect(snapshots.every((saved) => !saved.operations[post().id]?.linkedin?.submittedAt &&
+          saved.operations[post().id]?.linkedin?.status !== "uncertain")).toBe(true);
+      }, failure);
+    },
+  );
+
+  it("retains the LinkedIn image URN when the post submission outcome is uncertain", async () => {
+    await withLinkedInImage({ path: "/images/photo.png", alt: "A sample image" }, async ({
+      harness, requests, snapshots, options,
+    }) => {
+      await expect(publishPosts(harness.value, options)).rejects.toBeInstanceOf(SocialPublishError);
+      expect(requests.map(({ url }) => url)).toContain(linkedinUploadUrl);
+      expect(harness.value.state.operations[post().id]?.linkedin).toMatchObject({
+        status: "uncertain", mediaId: linkedinImageUrn, submittedAt: now.toUTC().toISO(),
+      });
+      expect(snapshots.at(-1)?.operations[post().id]?.linkedin).toMatchObject({
+        status: "uncertain", mediaId: linkedinImageUrn,
+      });
+      await expect(publishPosts(harness.value, options)).rejects.toBeInstanceOf(SocialPublishError);
+      expect(requests.filter(({ url }) => url === "https://api.linkedin.com/rest/posts")).toHaveLength(1);
+    }, "post");
+  });
+
+  it("reuses a journaled LinkedIn image URN without uploading it again", async () => {
+    const existing = state();
+    existing.operations[post().id] = {
+      linkedin: { status: "pending", startedAt: now.toUTC().toISO()!, mediaId: linkedinImageUrn },
+    };
+    await withLinkedInImage({ path: "/images/photo.png", alt: "A sample image" }, async ({
+      harness, requests, options,
+    }) => {
+      await publishPosts(harness.value, options);
+      expect(requests.map(({ url }) => url)).toEqual([
+        "https://api.linkedin.com/v2/userinfo", "https://api.linkedin.com/rest/posts",
+      ]);
+      expect(JSON.parse(String(requests[1]!.init.body)).content).toEqual({
+        media: { id: linkedinImageUrn, altText: "A sample image" },
+      });
+      expect(harness.value.state.operations[post().id]?.linkedin).toMatchObject({
+        status: "complete", mediaId: linkedinImageUrn,
+      });
+    }, undefined, existing);
+  });
+
+  it("reuses a LinkedIn image URN after a definite post rejection", async () => {
+    await withLinkedInImage({ path: "/images/photo.png", alt: "A sample image" }, async ({
+      harness, requests, options,
+    }) => {
+      await expect(publishPosts(harness.value, options)).rejects.toBeInstanceOf(SocialPublishError);
+      expect(harness.value.state.operations[post().id]?.linkedin).toMatchObject({
+        status: "pending", mediaId: linkedinImageUrn,
+      });
+      expect(harness.value.state.operations[post().id]?.linkedin?.submittedAt).toBeUndefined();
+
+      await expect(publishPosts(harness.value, options)).rejects.toBeInstanceOf(SocialPublishError);
+      expect(requests.filter(({ url }) => url === "https://api.linkedin.com/rest/images?action=initializeUpload")).toHaveLength(1);
+      expect(requests.filter(({ url }) => url === linkedinUploadUrl)).toHaveLength(1);
+      expect(requests.filter(({ url }) => url === "https://api.linkedin.com/rest/posts")).toHaveLength(2);
+    }, "post-rejected");
   });
 
   it("does not publish LinkedIn announcements for posts in the initial baseline", async () => {
@@ -234,6 +448,7 @@ describe("publishPosts", () => {
     };
     const harness = input([target], { config: linkedinConfig });
     const writer: LinkedInWriter = {
+      uploadImage: vi.fn(async () => ({ urn: linkedinImageUrn })),
       createPost: vi.fn(async () => { throw new Error("connection reset after remote write"); }),
     };
     const options = { ...testOptions, createLinkedInWriter: async () => writer };

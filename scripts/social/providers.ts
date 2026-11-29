@@ -261,7 +261,8 @@ export type MastodonWriter = MastodonReader & {
 };
 
 export type LinkedInWriter = {
-  createPost(text: string): Promise<{ urn: string }>;
+  uploadImage(image: Buffer): Promise<{ urn: string }>;
+  createPost(text: string, image?: { urn: string; alt?: string }): Promise<{ urn: string }>;
 };
 
 type MastodonOptions = FetchOptions & { accessToken?: string };
@@ -304,6 +305,13 @@ const linkedInUserInfoSchema = z.object({
   sub: z.string().regex(/^[A-Za-z0-9_-]+$/),
 });
 const linkedInPostUrnSchema = z.string().regex(/^urn:li:(?:share|ugcPost):[A-Za-z0-9_-]+$/);
+const linkedInImageUrnSchema = z.string().regex(/^urn:li:image:[A-Za-z0-9_-]+$/);
+const linkedInImageUploadSchema = z.object({
+  value: z.object({
+    uploadUrl: z.url(),
+    image: linkedInImageUrnSchema,
+  }),
+});
 const linkedInApiVersion = "202610";
 
 function validatePayload<T>(schema: z.ZodType<T>, value: unknown, operation: string): T {
@@ -478,7 +486,47 @@ export async function createLinkedInWriter(
   }
 
   return {
-    async createPost(text) {
+    async uploadImage(image) {
+      const initialised = validatePayload(
+        linkedInImageUploadSchema,
+        await readJson<unknown>(await fetchImpl("https://api.linkedin.com/rest/images?action=initializeUpload", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            "Content-Type": "application/json",
+            "Linkedin-Version": linkedInApiVersion,
+            "X-Restli-Protocol-Version": "2.0.0",
+          },
+          body: JSON.stringify({ initializeUploadRequest: { owner: personUrn } }),
+        }), "LinkedIn image upload initialisation"),
+        "LinkedIn image upload initialisation",
+      );
+      const uploadUrl = new URL(initialised.value.uploadUrl);
+      if (uploadUrl.protocol !== "https:" || uploadUrl.username || uploadUrl.password || uploadUrl.port ||
+        !(uploadUrl.hostname === "linkedin.com" || uploadUrl.hostname.endsWith(".linkedin.com"))) {
+        throw new Error("LinkedIn image upload returned an invalid upload URL");
+      }
+
+      const uploaded = await fetchImpl(uploadUrl, {
+        method: "PUT",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          "Content-Type": "application/octet-stream",
+        },
+        body: new Uint8Array(image),
+      });
+      if (!uploaded.ok) {
+        throw new ProviderHttpError("LinkedIn image upload", uploaded.status, uploaded.headers.get("retry-after"));
+      }
+      return { urn: initialised.value.image };
+    },
+    async createPost(text, image) {
+      if (image && !linkedInImageUrnSchema.safeParse(image.urn).success) {
+        throw new Error("LinkedIn image upload returned an invalid image ID");
+      }
+      if (image?.alt && image.alt.length > 4_086) {
+        throw new Error("LinkedIn image alt text exceeds 4,086 characters");
+      }
       const response = await fetchImpl("https://api.linkedin.com/rest/posts", {
         method: "POST",
         headers: {
@@ -496,6 +544,14 @@ export async function createLinkedInWriter(
             targetEntities: [],
             thirdPartyDistributionChannels: [],
           },
+          ...(image ? {
+            content: {
+              media: {
+                id: image.urn,
+                ...(image.alt?.trim() ? { altText: image.alt } : {}),
+              },
+            },
+          } : {}),
           lifecycleState: "PUBLISHED",
           isReshareDisabledByAuthor: false,
         }),
@@ -556,15 +612,8 @@ export function createBlueskyRecordKey(): string {
   return TID.next().toString();
 }
 
-export async function prepareMastodonImage(
-  distDir: string,
-  imagePath: string,
-  limits: Pick<MastodonInstanceLimits, "imageSizeLimit" | "imageMatrixLimit">,
-): Promise<Buffer> {
-  if (!limits.imageSizeLimit || !limits.imageMatrixLimit) {
-    throw new Error("Mastodon did not report image size and pixel limits");
-  }
-
+async function resolveSocialImagePath(distDir: string, imagePath: string, provider: string): Promise<string> {
+  if (!imagePath.startsWith("/")) throw new Error(`${provider} image path is not a deployed asset path`);
   const { realpath, stat } = await import("node:fs/promises");
   const { resolve, sep } = await import("node:path");
   const root = await realpath(distDir);
@@ -574,7 +623,44 @@ export async function prepareMastodonImage(
     throw new Error("Image path resolves outside the deployed dist directory");
   }
   const file = await stat(resolved);
-  if (!file.isFile()) throw new Error("Mastodon image path is not a file");
+  if (!file.isFile()) throw new Error(`${provider} image path is not a file`);
+  return resolved;
+}
+
+export async function prepareLinkedInImage(distDir: string, imagePath: string): Promise<Buffer> {
+  const resolved = await resolveSocialImagePath(distDir, imagePath, "LinkedIn");
+  const pixelLimit = 36_152_319;
+  const inputPixelLimit = Math.max(pixelLimit, 100_000_000);
+  const source = sharp(resolved, { limitInputPixels: inputPixelLimit });
+  const metadata = await source.metadata();
+  if (!metadata.width || !metadata.height) throw new Error("LinkedIn image has invalid dimensions");
+
+  let width = metadata.width;
+  let height = metadata.height;
+  if (width * height > pixelLimit) {
+    const scale = Math.sqrt(pixelLimit / (width * height));
+    width = Math.max(1, Math.floor(width * scale));
+    height = Math.max(1, Math.floor(height * scale));
+  }
+
+  return sharp(resolved, { limitInputPixels: inputPixelLimit })
+    .rotate()
+    .resize({ width, height, fit: "inside", withoutEnlargement: true })
+    .flatten({ background: "#fff" })
+    .jpeg({ quality: 85, mozjpeg: true })
+    .toBuffer();
+}
+
+export async function prepareMastodonImage(
+  distDir: string,
+  imagePath: string,
+  limits: Pick<MastodonInstanceLimits, "imageSizeLimit" | "imageMatrixLimit">,
+): Promise<Buffer> {
+  if (!limits.imageSizeLimit || !limits.imageMatrixLimit) {
+    throw new Error("Mastodon did not report image size and pixel limits");
+  }
+
+  const resolved = await resolveSocialImagePath(distDir, imagePath, "Mastodon");
 
   const inputPixelLimit = Math.max(limits.imageMatrixLimit, 100_000_000);
   const source = sharp(resolved, { limitInputPixels: inputPixelLimit });

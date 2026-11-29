@@ -9,6 +9,7 @@ import {
   createBoundedFetch,
   createLinkedInWriter,
   createMastodonWriter,
+  prepareLinkedInImage,
   prepareMastodonImage,
   extractBlueskyLinks,
   extractMastodonLinks,
@@ -65,6 +66,7 @@ export type PublishOptions = {
   createLinkedInWriter?: (config: SocialConfig) => Promise<LinkedInWriter>;
   createMastodonWriter?: (config: SocialConfig) => Promise<MastodonWriter>;
   verifyPostIsLive?: (url: string, origin: string) => Promise<void>;
+  prepareLinkedInImage?: typeof prepareLinkedInImage;
   prepareImage?: typeof prepareMastodonImage;
   sleep?: (milliseconds: number) => Promise<void>;
   mediaPollAttempts?: number;
@@ -404,7 +406,7 @@ async function publishMastodonPost(
       throw new Error("Mastodon submission cannot be safely retried outside its one-hour idempotency window");
     }
   }
-  if (post.image && !post.image.alt.trim()) {
+  if (post.image && !post.image.alt?.trim()) {
     throw new Error("Mastodon image has no alt text; add imageAlt before publishing");
   }
   const limits = await writer.getInstanceLimits();
@@ -434,7 +436,7 @@ async function publishMastodonPost(
     );
   } else if (image) {
     await persist();
-    const uploaded = await writer.uploadMedia(image, post.image!.alt);
+    const uploaded = await writer.uploadMedia(image, post.image?.alt ?? "");
     operation = { ...operation, status: "pending", mediaId: uploaded.id };
     setOperation(input.state, post.id, "mastodon", operation);
     await persist();
@@ -544,6 +546,7 @@ async function publishLinkedInPost(
   writer: LinkedInWriter,
   persist: () => Promise<void>,
   now: DateTime,
+  options: PublishOptions,
 ): Promise<{ url: string; warnings: string[] }> {
   const existing = getOperation(input.state, post.id, "linkedin");
   if (existing?.status === "complete") {
@@ -562,17 +565,33 @@ async function publishLinkedInPost(
   }
 
   const formatted = formatAnnouncement(post, "linkedin");
-  const operation: Operation = {
-    ...(existing ?? { startedAt: now.toUTC().toISO()! }),
-    status: "pending",
-    submittedAt: now.toUTC().toISO()!,
-  };
+  let operation: Operation = existing ?? { status: "pending", startedAt: now.toUTC().toISO()! };
+  if (post.image && !operation.mediaId) {
+    setOperation(input.state, post.id, "linkedin", operation);
+    await persist();
+    const image = await (options.prepareLinkedInImage ?? prepareLinkedInImage)(input.distDir, post.image.path);
+    const uploaded = await writer.uploadImage(image);
+    operation = { ...operation, status: "pending", mediaId: uploaded.urn };
+    setOperation(input.state, post.id, "linkedin", operation);
+    await persist();
+  }
+
+  const media = post.image && operation.mediaId
+    ? { urn: operation.mediaId, ...(post.image.alt?.trim() ? { alt: post.image.alt } : {}) }
+    : undefined;
+  if (media && !/^urn:li:image:[A-Za-z0-9_-]+$/.test(media.urn)) {
+    throw new Error("LinkedIn publishing journal contains an invalid image ID");
+  }
+  if (media?.alt && media.alt.length > 4_086) {
+    throw new Error("LinkedIn image alt text exceeds 4,086 characters");
+  }
+  operation = { ...operation, status: "pending", submittedAt: now.toUTC().toISO()! };
   setOperation(input.state, post.id, "linkedin", operation);
   await persist();
 
   let created: { urn: string };
   try {
-    created = await writer.createPost(formatted.text);
+    created = await writer.createPost(formatted.text, media);
   } catch (error) {
     if (error instanceof JournalPersistenceError) throw error;
     if (isDefinitelyRejected(error)) {
@@ -764,7 +783,7 @@ export async function publishPosts(
             throw error;
           }
         }
-        const published = await publishLinkedInPost(input, post, linkedinWriter, persist, now);
+        const published = await publishLinkedInPost(input, post, linkedinWriter, persist, now, options);
         result.published.push({ postId: post.id, provider: "linkedin", url: published.url });
         result.warnings.push(...published.warnings.map((message) => ({ postId: post.id, provider: "linkedin" as const, message })));
       } catch (error) {

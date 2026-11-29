@@ -81,7 +81,7 @@ export const manifestPostSchema = z.object({
   tags: z.array(z.string().max(200)).max(50),
   date: z.iso.datetime({ offset: true }),
   draft: z.boolean(),
-  image: z.object({ path: z.string().startsWith("/"), alt: z.string() }).optional(),
+  image: z.object({ path: z.string().startsWith("/"), alt: z.string().optional() }).optional(),
   blueskyUrl: threadUrlSchema("bluesky").optional(),
   mastodonUrl: threadUrlSchema("mastodon").optional(),
   linkedinUrl: linkedinPostUrlSchema.optional(),
