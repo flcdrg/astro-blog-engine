@@ -22,7 +22,9 @@ export async function GET() {
       tags: post.data.tags,
       date: post.data.date,
       draft: post.data.draft,
-      ...(image ? { image: { path: image.src, alt: post.data.imageAlt ?? "" } } : {}),
+      ...(image ? {
+        image: { path: image.src, ...(post.data.imageAlt !== undefined ? { alt: post.data.imageAlt } : {}) },
+      } : {}),
       ...(post.data.blueskyUrl ? { blueskyUrl: post.data.blueskyUrl } : {}),
       ...(post.data.mastodonUrl ? { mastodonUrl: post.data.mastodonUrl } : {}),
       ...(post.data.linkedinUrl ? { linkedinUrl: post.data.linkedinUrl } : {}),

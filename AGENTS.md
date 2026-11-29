@@ -4,10 +4,13 @@ This file provides guidance to agents when working with code in this repository.
 
 This is a static blog (Dave's Daydreams) built with Astro v7, deployed to Cloudflare Pages.
 
+Use `AGENTS.md` for repository-wide agent instructions. Never create `.github/copilot-instructions.md`. The scoped [content language](.github/instructions/content-language.instructions.md) and [page metadata](.github/instructions/page-description-frontmatter.instructions.md) instructions apply to the files they identify.
+
 ## Tooling
 
 - Node: `>=24 <25` (see `package.json` engines). Use `package.json` as the node-version-file in CI.
 - Package manager: pnpm only. Do not suggest npm/yarn commands.
+- When diagnosing transitive dependency failures, inspect the lockfile, `pnpm why`, declared ranges and peer compatibility before adding an override in `pnpm-workspace.yaml`. Keep overrides narrowly scoped and compatible with their consumers, then run `pnpm build`.
 
 ## Commands
 
@@ -19,10 +22,13 @@ pnpm preview
 pnpm run validate-frontmatter  # checks posts don't have unfilled template placeholders
 pnpm lint                   # markdownlint-cli2 on markdown files
 pnpm lint:fix
-pnpm verify                 # run all Verify.Cli snapshot checks (verify:dist, verify:post, verify:index)
+pnpm test                   # run Vitest
+pnpm test scripts/social/providers.test.ts  # run a single test file
+pnpm verify                 # run all Verify.Cli snapshot checks (verify:feed, verify:post, verify:index, verify:sitemap, verify:tags)
 ```
 
 The `verify*` scripts require `dist/` to exist (run `pnpm build` first) and the `verify` (Verify.Cli) tool to be installed.
+For social TypeScript changes, run the focused Vitest tests and `pnpm exec astro check` (or `pnpm build`); passing tests alone does not establish type correctness.
 
 ## Agent workflow guardrails
 
@@ -74,11 +80,18 @@ The `verify*` scripts require `dist/` to exist (run `pnpm build` first) and the 
 
 - Mermaid diagrams are supported via the `astro-mermaid` integration (`astro.config.ts`), configured with the `forest` theme, `autoTheme`, and the `logos`/`iconoir` icon packs (fetched from unpkg at build time).
 
+### Social publishing
+
+- Social announcements use the generated production manifest and a Node CLI in `scripts/social/`. Publication is opt-in and gated on a successful production deployment on `main` and a reviewed baseline.
+- Provider-specific publishing uses a durable journal and records mappings back to the repository. See the automated announcements section of [README.md](README.md) for setup and recovery.
+- Preserve durable journal boundaries around remote writes and propagate persistence failures. Recover uncertain submissions using the provider's reconciliation or manual recovery flow rather than blindly posting again.
+- Wait for uploaded media to become ready before submitting a post, and fail closed on processing failure or timeout.
+
 ### Verification / snapshot testing
 
 - `verified/` holds `.verified.*` snapshot files used by [Verify.Cli](https://github.com/VerifyTests/Verify) for regression testing in CI.
 - Run locally with `pnpm verify` (after `pnpm build`). The scripts verify `dist/feed.xml`, `dist/index.html`, `dist/sitemap-0.xml`, and a specific post HTML file (`dist/2025/07/azure-pipeline-template-expression.html`); CI also verifies HTTP redirect traces.
-- After making changes, run `pnpm build` followed by `pnpm verify` to check all snapshots; `pnpm verify` runs `pnpm verify:dist`, `pnpm verify:post`, `pnpm verify:index`, and `pnpm verify:sitemap`. For a focused check, use the relevant script after building.
+- After making changes, run `pnpm build` followed by `pnpm verify` to check all snapshots; `pnpm verify` runs `pnpm verify:feed`, `pnpm verify:post`, `pnpm verify:index`, `pnpm verify:sitemap`, and `pnpm verify:tags`. For a focused check, use the relevant script after building.
 - If a snapshot check fails, compare its `.received.*` file with the corresponding `.verified.*` file. Update the verified snapshot from the received file only when the difference is an expected result of the change; otherwise, fix the implementation. Rerun the failed verification command after accepting an expected snapshot change.
 - Scrubbers in the `verify:*` scripts normalize hashed `/_astro/` asset names, `title="..."` attributes, the Astro generator version, and the `data-image-component` marker so snapshots stay stable across builds.
 - To update a snapshot, copy the `.received.*` file over the corresponding `.verified.*` file.
