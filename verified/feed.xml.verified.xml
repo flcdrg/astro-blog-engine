@@ -272,6 +272,7 @@ Loop expressions are a powerful technique that can be used to reduce duplication
     condition: and(succeeded(), eq(variables.varFrom_Stage1DeploymentJob1, &apos;Variable set in stepVar_Stage1Job1&apos;))
     variables:
       varFrom_Stage1DeploymentJob1: $[ stageDependencies.Stage1.Stage1DeploymentJob1.outputs[&apos;Stage1DeploymentJob1.stepVar_Stage1DeploymentJob1.my_Stage1DeploymentJob1_OutputVar&apos;] ]
+
 &lt;/code&gt;&lt;/pre&gt;
 &lt;p&gt;Take a look at the pipelines defined in my &lt;a href=&quot;https://github.com/flcdrg/azure-pipelines-variables&quot;&gt;azure-pipelines-variables GitHub repository&lt;/a&gt; for more examples of these.&lt;/p&gt;
 &lt;p&gt;Here&apos;s an example of a pipeline run with custom conditions similar to the code excerpts above:&lt;/p&gt;
