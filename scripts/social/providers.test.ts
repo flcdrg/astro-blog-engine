@@ -156,6 +156,40 @@ describe("social provider helpers", () => {
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
+  it("reads a versioned LinkedIn image status for the requested URN", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(async (input, init) => {
+      if (String(input).endsWith("/v2/userinfo")) return Response.json({ sub: "member-123" });
+      expect(String(input)).toBe("https://api.linkedin.com/rest/images/urn%3Ali%3Aimage%3Aabc123");
+      const headers = new Headers(init?.headers);
+      expect(headers.get("Authorization")).toBe("Bearer mock-token");
+      expect(headers.get("Linkedin-Version")).toBe("202610");
+      expect(headers.get("X-Restli-Protocol-Version")).toBe("2.0.0");
+      return Response.json({ id: "urn:li:image:abc123", status: "PROCESSING" });
+    });
+    const writer = await createLinkedInWriter(linkedinConfig, { fetch, accessToken: "mock-token" });
+
+    expect(await writer.getImage("urn:li:image:abc123")).toEqual({ status: "PROCESSING" });
+  });
+
+  it.each([
+    { label: "unknown status", body: { id: "urn:li:image:abc123", status: "UNKNOWN" }, error: /malformed provider payload/ },
+    { label: "different image", body: { id: "urn:li:image:other", status: "AVAILABLE" }, error: /different image ID/ },
+  ])("rejects a LinkedIn image status response with $label", async ({ body, error }) => {
+    const fetch: typeof globalThis.fetch = async (input) =>
+      String(input).endsWith("/v2/userinfo") ? Response.json({ sub: "member-123" }) : Response.json(body);
+    const writer = await createLinkedInWriter(linkedinConfig, { fetch, accessToken: "mock-token" });
+
+    await expect(writer.getImage("urn:li:image:abc123")).rejects.toThrow(error);
+  });
+
+  it("explains the LinkedIn Images API permission requirement on a forbidden status lookup", async () => {
+    const fetch: typeof globalThis.fetch = async (input) =>
+      String(input).endsWith("/v2/userinfo") ? Response.json({ sub: "member-123" }) : new Response(null, { status: 403 });
+    const writer = await createLinkedInWriter(linkedinConfig, { fetch, accessToken: "mock-token" });
+
+    await expect(writer.getImage("urn:li:image:abc123")).rejects.toThrow(/403.*additional permission beyond w_member_social/);
+  });
+
   it.each([
     { label: "with alt text", image: { urn: "urn:li:image:abc123", alt: "A sample image" }, media: { id: "urn:li:image:abc123", altText: "A sample image" } },
     { label: "without alt text", image: { urn: "urn:li:image:abc123" }, media: { id: "urn:li:image:abc123" } },

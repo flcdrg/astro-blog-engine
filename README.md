@@ -104,6 +104,12 @@ optional for LinkedIn. Posts without an image remain text-only. LinkedIn posts a
 limited to 3,000 characters. A new post needs a non-empty description to prepare an
 announcement or PR preview.
 
+LinkedIn image posts wait for the uploaded image to become available before submission.
+This requires permission to read the versioned Images API; LinkedIn documents that
+`w_member_social` alone is write-only and cannot perform these reads. An app with
+only that permission can still publish text-only posts, but image posts will fail
+until suitable additional access is granted. See the [Images API permissions](https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/images-api#permissions).
+
 Configure production environment secrets:
 
 | Secret                  | Purpose                                                                                                   |
