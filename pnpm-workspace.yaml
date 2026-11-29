@@ -9,3 +9,5 @@ minimumReleaseAgeExclude:
   - js-yaml@5.2.2
 overrides:
   yaml@>=2.0.0 <2.8.3: ^2.8.3
+  # Earlier astro2tsx releases can resolve incompatible emnapi core and runtime versions.
+  '@astrojs/language-server>@astrojs/astro2tsx': ^0.1.5

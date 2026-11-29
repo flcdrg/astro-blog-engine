@@ -29,14 +29,14 @@
   },
   "dependencies": {
     "@astrojs/check": "^0.9.12",
-    "@astrojs/sitemap": "3.7.5",
+    "@astrojs/sitemap": "3.7.6",
     "@atproto/api": "^0.32.7",
     "@atproto/common": "^0.8.10",
     "@fortawesome/fontawesome-svg-core": "^7.3.1",
     "@fortawesome/free-brands-svg-icons": "^7.3.1",
     "@fortawesome/free-solid-svg-icons": "^7.3.1",
     "@types/luxon": "^3.7.6",
-    "astro": "^7.4.12",
+    "astro": "^7.4.13",
     "astro-disqus": "^1.0.1",
     "astrojs-atom": "^4.0.123",
     "dompurify": "^3.5.0",
@@ -53,7 +53,7 @@
   "engines": {
     "node": ">=24 <25"
   },
-  "packageManager": "pnpm@12.14.0+sha512.c18ba6d87993d3d164cb5e8948f32b2c06ee854487e06cd8d86781342fb3e5bb4634367034711e86802baa9c37bea906ce1929ad08d70884c97d801df13389a6",
+  "packageManager": "pnpm@12.24.0+sha512.5f90f50a48aa40f01dc43bd3acb528922fd899d3b909015fdb23af73bb31c578f29ceb29be9a4d6f0146adb34206aac332796043cc5024b815ef76288cbac767",
   "devDependencies": {
     "@lhci/cli": "^0.16.1",
     "@types/sanitize-html": "^2.16.2",
