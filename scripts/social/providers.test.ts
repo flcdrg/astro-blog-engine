@@ -263,6 +263,55 @@ describe("social provider helpers", () => {
     ]);
   });
 
+  it("creates a Bluesky external link preview from the post metadata", async () => {
+    let createdRecord: Record<string, unknown> | undefined;
+    const fetch = vi.fn<typeof globalThis.fetch>(async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      if (url.pathname.endsWith("resolveHandle")) return Response.json({ did: "did:plc:author" });
+      if (url.pathname.endsWith("createSession")) {
+        return Response.json({
+          did: "did:plc:author", handle: "author.example.com",
+          accessJwt: "test-access-token", refreshJwt: "test-refresh-token", active: true,
+        });
+      }
+      if (url.pathname.endsWith("createRecord")) {
+        const body = input instanceof Request
+          ? await input.clone().json() as { record: Record<string, unknown> }
+          : JSON.parse(String(init?.body)) as { record: Record<string, unknown> };
+        createdRecord = body.record;
+        return Response.json({
+          uri: "at://did:plc:author/app.bsky.feed.post/key",
+          cid: "bafyreiaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        });
+      }
+      throw new Error(`Unexpected request: ${url.href}`);
+    });
+    const writer = await createBlueskyWriter(blueskyConfig, { fetch, password: "mock-app-password" });
+    const post = {
+      id: "2026/10/example",
+      source: "src/posts/2026/2026-10-03-example.md",
+      url: "https://example.com/2026/10/example",
+      title: "An example post",
+      description: "A useful summary.",
+      tags: [],
+      date: "2026-10-03T00:00:00+09:30",
+      draft: false,
+    };
+
+    await writer.createPost(post, "Blogged: An example post", createBlueskyRecordKey());
+
+    expect(createdRecord).toMatchObject({
+      embed: {
+        $type: "app.bsky.embed.external",
+        external: {
+          uri: post.url,
+          title: post.title,
+          description: post.description,
+        },
+      },
+    });
+  });
+
   it("validates and retains the Bluesky feed view post wrapper", () => {
     const item = {
       post: {

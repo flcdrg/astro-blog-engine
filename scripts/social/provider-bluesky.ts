@@ -132,6 +132,14 @@ export async function createBlueskyWriter(
           $type: "app.bsky.feed.post",
           text: richText.text,
           facets: richText.facets,
+          embed: {
+            $type: "app.bsky.embed.external",
+            external: {
+              uri: post.url,
+              title: post.title,
+              description: post.description,
+            },
+          },
           createdAt: new Date().toISOString(),
         },
       });
