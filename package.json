@@ -64,6 +64,6 @@
     "mermaid": "^12.4.1",
     "run-script-os": "^1.1.6",
     "vitest": "^5.1.2",
-    "wrangler": "^4.157.0"
+    "wrangler": "^4.172.1"
   }
 }
