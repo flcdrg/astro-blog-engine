@@ -11,6 +11,7 @@ export function sanitiseDiscussionHtml(html: string): DocumentFragment {
     ALLOW_ARIA_ATTR: false,
     RETURN_DOM_FRAGMENT: true,
   });
+  if (!fragment) return document.createDocumentFragment();
   fragment.querySelectorAll("a").forEach((anchor) => {
     const href = safeDiscussionUrl(anchor.getAttribute("href") ?? undefined);
     if (href) {
