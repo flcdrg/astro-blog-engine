@@ -7,6 +7,9 @@ minimumReleaseAgeExclude:
   - dompurify@3.4.12
   - fast-uri@3.1.3 || 3.1.4
   - js-yaml@5.2.2
+  - '@astrojs/sitemap@3.7.8'
+  - '@astrojs/vite-plugin-astro@0.1.6'
+  - astro@7.5.1
 overrides:
   yaml@>=2.0.0 <2.8.3: ^2.8.3
   # Earlier astro2tsx releases can resolve incompatible emnapi core and runtime versions.
