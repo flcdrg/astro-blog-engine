@@ -68,7 +68,7 @@ jobs:
           retention-days: 5
 
       - name: Wayback Machine Query
-        uses: flcdrg/wayback-machine-query-action@v7.0.198
+        uses: flcdrg/wayback-machine-query-action@v7.0.466
         id: wayback
         with:
           source-path: ./artifacts/output.json

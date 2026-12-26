@@ -20,7 +20,7 @@ workflows:
         - 'actions/upload-artifact@v7.0.2'
         - 'dawidd6/action-download-artifact@v28'
         - 'flcdrg/replace-multiple-action@v4.1.361'
-        - 'flcdrg/wayback-machine-query-action@v7.0.198'
+        - 'flcdrg/wayback-machine-query-action@v7.0.466'
         - 'peter-evans/create-pull-request@v8.1.4'
     '.github/workflows/lint.yml':
         - 'actions/checkout@v7.0.1'
@@ -128,9 +128,9 @@ dependencies:
         commit: 'sha1-2558964a4788af2df1dc0f8224b05f606bb8853a'
         owner_id: 384747
         repo_id: 1414017886
-    'flcdrg/wayback-machine-query-action@v7.0.198':
-        ref: 'v7.0.198'
-        commit: 'sha1-56fa7abb0ef547466db6e3a22c0e8a97ca9a22f8'
+    'flcdrg/wayback-machine-query-action@v7.0.466':
+        ref: 'v7.0.466'
+        commit: 'sha1-2f675c6eb21e2c1c133eaad9ced8004d6d62fc0d'
         owner_id: 384747
         repo_id: 477041793
     'lycheeverse/lychee-action@v2.9.0':
