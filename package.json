@@ -47,7 +47,7 @@
     "luxon": "^3.7.2",
     "marked": "^18.4.2",
     "node-html-parser": "^9.0.22",
-    "sanitize-html": "^2.18.2",
+    "sanitize-html": "^2.19.0",
     "sharp": "^0.35.6",
     "typescript": "^6.0.3"
   },
