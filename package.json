@@ -39,14 +39,14 @@
     "@types/luxon": "^3.7.6",
     "astro": "7.5.3",
     "astro-disqus": "^1.0.1",
-    "astrojs-atom": "^4.0.123",
-    "dompurify": "^3.5.1",
-    "fast-xml-parser": "^5.12.1",
+    "astrojs-atom": "^4.0.225",
+    "dompurify": "^3.5.2",
+    "fast-xml-parser": "^5.12.2",
     "fast-xml-validator": "^1.4.4",
     "jsonc-parser": "^3.3.1",
     "luxon": "^3.7.2",
-    "marked": "^18.4.2",
-    "node-html-parser": "^9.0.22",
+    "marked": "^18.4.4",
+    "node-html-parser": "^9.0.23",
     "sanitize-html": "^2.19.0",
     "sharp": "^0.35.6",
     "typescript": "^6.0.3"
@@ -64,6 +64,6 @@
     "mermaid": "^12.4.1",
     "run-script-os": "^1.1.6",
     "vitest": "^5.1.2",
-    "wrangler": "^4.172.1"
+    "wrangler": "^4.177.0"
   }
 }
