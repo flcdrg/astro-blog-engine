@@ -196,8 +196,8 @@ importers:
         specifier: 3.7.8
         version: 3.7.8
       '@atproto/api':
-        specifier: ^0.32.11
-        version: 0.32.11
+        specifier: ^0.34.3
+        version: 0.34.3
       '@atproto/common':
         specifier: ^0.8.17
         version: 0.8.17
@@ -407,8 +407,8 @@ packages:
   '@astrojs/yaml2ts@0.2.4':
     resolution: {integrity: sha512-8oddpOae35pJsXPQXhTkM0ypfKPskVsh2bCxRtbf7e+/Epw2nReakFYpLKjZMEr75CsoF203PMnCocpfz0s69A==}
 
-  '@atproto/api@0.32.11':
-    resolution: {integrity: sha512-6WzZiVmq3VwJMWdZ5gcuWAv6JBUXSDezcyIquF0Dlw2C4JKplh8Uf5swjclP0T3ohWkC44uKviSwEv4U7K05nQ==}
+  '@atproto/api@0.34.3':
+    resolution: {integrity: sha512-3tNq1Fs/hMjsikrfRx6vuWeeA6Zflt/bmEWvl6vMucHtunaN8y6UvA405xWF/iWPpS8/Vk5Qu7YPqxl3oPd65w==}
     engines: {node: '>=22'}
 
   '@atproto/common-web@0.5.23':
@@ -439,8 +439,8 @@ packages:
     resolution: {integrity: sha512-CSpz8dMBY3dRiIPHtsrT6252dfn4AAHFynqhQqQoqKwht++ZD7PbGgrwfbxB5TgkkfeTz0IEOLmNh/gEgkSWDA==}
     engines: {node: '>=22'}
 
-  '@atproto/xrpc@0.8.23':
-    resolution: {integrity: sha512-L1i+bL3anuIh6xcbN1KJod6EGXnVYsOlnAA1j365F2cDC7HVQF2jihmOPTias3R9V03qTqE4vXNfkB0wCMKuFQ==}
+  '@atproto/xrpc@0.9.1':
+    resolution: {integrity: sha512-450CTirNAcHBuOvIwYCR8dM6TvyoIIhrdpi0XjlJ3fi+Lieyxf8Dsy2vd313cTwsa6uniVnTvepj3WZZF06eog==}
     engines: {node: '>=22'}
 
   '@babel/helper-string-parser@7.29.20':
@@ -4485,12 +4485,12 @@ snapshots:
     dependencies:
       yaml: 2.9.1
 
-  '@atproto/api@0.32.11':
+  '@atproto/api@0.34.3':
     dependencies:
       '@atproto/common-web': 0.5.23
       '@atproto/lexicon': 0.7.25
       '@atproto/syntax': 0.8.0
-      '@atproto/xrpc': 0.8.23
+      '@atproto/xrpc': 0.9.1
       await-lock: 3.0.0
       multiformats: 13.4.2
       tlds: 1.261.0
@@ -4542,7 +4542,7 @@ snapshots:
       iso-datestring-validator: 2.2.2
       tslib: 2.9.1
 
-  '@atproto/xrpc@0.8.23':
+  '@atproto/xrpc@0.9.1':
     dependencies:
       '@atproto/lexicon': 0.7.25
       zod: 3.25.76
