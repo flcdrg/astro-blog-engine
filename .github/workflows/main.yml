@@ -136,6 +136,7 @@ jobs:
           verified-directory: verified
           working-directory: .
           scrub-inline-datetime: "yyyy-MM-ddTHH:mm:ss.fffZ"
+          scrub-inline-pattern: "(?<prefix>Copyright )[0-9]{4}(?<suffix> David Gardiner</rights>)"
 
       - name: Fix sitemap XML formatting
         if: github.repository == 'flcdrg/astro-blog-engine'

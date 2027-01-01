@@ -4,7 +4,7 @@
   <title type="html">David Gardiner</title>
   <updated>DateTime_1</updated>
   <subtitle>A blog of software development, .NET and other interesting things</subtitle>
-  <rights>Copyright 2026 David Gardiner</rights>
+  <rights>Copyright STRING_0 David Gardiner</rights>
   <icon>https://www.gravatar.com/avatar/37edf2567185071646d62ba28b868fab?s=64</icon>
   <logo>https://www.gravatar.com/avatar/37edf2567185071646d62ba28b868fab?s=256</logo>
   <generator uri="https://github.com/flcdrg/astrojs-atom" version="3">astrojs-atom</generator>
