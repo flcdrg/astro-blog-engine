@@ -241,8 +241,8 @@ importers:
         specifier: ^18.4.4
         version: 18.4.4
       node-html-parser:
-        specifier: ^9.0.23
-        version: 9.0.23
+        specifier: ^9.1.0
+        version: 9.1.0
       sanitize-html:
         specifier: ^2.19.0
         version: 2.19.0
@@ -3146,8 +3146,8 @@ packages:
   node-fetch-native@1.6.7:
     resolution: {integrity: sha512-g9yhqoedzIUm0nTnTqAQvueMPVOuIY16bqgAJJC8XOOubYFNwz6IER9qs0Gq2Xd0+CecCKFjtdDTMA4u4xG06Q==}
 
-  node-html-parser@9.0.23:
-    resolution: {integrity: sha512-5t+g1EGzbto02ToRw0L7F1dqHunnGrhO5hoYFf8lJpPbvUApD2YhWCsX2VzEWz5GikEgFBQ0PvpLBcTnfC8F/g==}
+  node-html-parser@9.1.0:
+    resolution: {integrity: sha512-oybjH2MAWzokFlZHP0KcokwUZH/049vInurrI3dHvdOKPaHD5KPFGu2Z9JxRIArK2dK58zM9u93IdLlrmYRQ/Q==}
 
   node-mock-http@1.0.5:
     resolution: {integrity: sha512-KQyt/wLjG3TAc7DOUhpqWzgd4ERxR80JOlTK5VE5R1S12IaPVN5qkj4klBce9HPG1Njuup4Sb5bljaT34lIyjw==}
@@ -7033,7 +7033,7 @@ snapshots:
 
   node-fetch-native@1.6.7: {}
 
-  node-html-parser@9.0.23:
+  node-html-parser@9.1.0:
     dependencies:
       css-select: 7.0.0
       entities: 8.1.0
