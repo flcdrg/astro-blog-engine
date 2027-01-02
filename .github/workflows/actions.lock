@@ -13,13 +13,13 @@ workflows:
         - 'actions/checkout@v7.0.1'
         - 'actions/upload-artifact@v7.0.2'
         - 'dawidd6/action-download-artifact@v28'
-        - 'flcdrg/replace-multiple-action@v4.1.361'
+        - 'flcdrg/replace-multiple-action@v4.1.566'
         - 'peter-evans/create-pull-request@v8.1.5'
     '.github/workflows/links.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/upload-artifact@v7.0.2'
         - 'dawidd6/action-download-artifact@v28'
-        - 'flcdrg/replace-multiple-action@v4.1.361'
+        - 'flcdrg/replace-multiple-action@v4.1.566'
         - 'flcdrg/wayback-machine-query-action@v7.0.494'
         - 'peter-evans/create-pull-request@v8.1.5'
     '.github/workflows/lint.yml':
@@ -118,9 +118,9 @@ dependencies:
         commit: 'sha1-25dd0e34f4fe68f24cc83900b1fe3fe149efef98'
         owner_id: 27347476
         repo_id: 371068214
-    'flcdrg/replace-multiple-action@v4.1.361':
-        ref: 'v4.1.361'
-        commit: 'sha1-c2a19de712ad3569d4f4333de94782d02fe3293f'
+    'flcdrg/replace-multiple-action@v4.1.566':
+        ref: 'v4.1.566'
+        commit: 'sha1-e072efd5a96de233c665c0ac6bb2861483bd581f'
         owner_id: 384747
         repo_id: 478526721
     'flcdrg/verify-cli-action@v1.2.0':
