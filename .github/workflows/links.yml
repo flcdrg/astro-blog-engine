@@ -81,7 +81,7 @@ jobs:
           retention-days: 5
 
       - name: Replacements
-        uses: flcdrg/replace-multiple-action@v4.1.361
+        uses: flcdrg/replace-multiple-action@v4.1.566
         with:
           files: "src/posts/**/*.md"
           find: ${{ steps.wayback.outputs.replacements }}

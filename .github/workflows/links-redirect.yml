@@ -107,7 +107,7 @@ jobs:
 
       - name: Replacements
         if: ${{ steps.build_replacements.outputs.should_continue == 'True' }}
-        uses: flcdrg/replace-multiple-action@v4.1.361
+        uses: flcdrg/replace-multiple-action@v4.1.566
         with:
           files: "src/posts/**/*.md"
           findJsonFile: ./artifacts/replacements.json
